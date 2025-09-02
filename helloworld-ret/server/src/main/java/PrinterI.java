@@ -8,10 +8,14 @@ public class PrinterI implements Demo.Printer {
 
     @Override
     public Response printString(String s, Current current) {
+        long start = System.currentTimeMillis(); // inicio métrica
+
         // Separar username:hostname:mensaje
         String[] parts = s.split(":", 3); 
         String userHost = parts[0] + ":" + parts[1];
         String message = parts.length > 2 ? parts[2].trim() : "";
+
+        Response response;
 
         try {
             // --- 2a: Número entero positivo ---
@@ -22,7 +26,10 @@ public class PrinterI implements Demo.Printer {
 
                 System.out.println(userHost + " -> Fibonacci(" + n + "): " + fibonacciSeries);
 
-                return new Response(0, "Factores primos de " + n + ": " + factors);
+                response = new Response(0, "Factores primos de " + n + ": " + factors);
+                long end = System.currentTimeMillis();
+                Server.logRequest(end - start); // registrar métrica
+                return response;
             }
         } catch (NumberFormatException e) {
             // No es número, seguimos con otros casos
@@ -39,37 +46,41 @@ public class PrinterI implements Demo.Printer {
                 }
 
                 System.out.println(userHost + " -> Interfaces de red:\n" + sb);
-                return new Response(0, sb.toString());
+                response = new Response(0, sb.toString());
             } catch (Exception ex) {
-                return new Response(1, "Error obteniendo interfaces: " + ex.getMessage());
+                response = new Response(1, "Error obteniendo interfaces: " + ex.getMessage());
             }
+            long end = System.currentTimeMillis();
+            Server.logRequest(end - start);
+            return response;
         }
 
         // --- 2c: listports <IPv4> ---
         if (message.startsWith("listports")) {
             String[] tokens = message.split("\\s+");
             if (tokens.length < 2) {
-                return new Response(1, "Uso: listports <IPv4>");
-            }
-            String ip = tokens[1];
-            StringBuilder sb = new StringBuilder();
-
-            try {
-                for (int port = 1; port <= 1024; port++) { // escaneo básico 1-1024
-                    try (Socket socket = new Socket()) {
-                        socket.connect(new InetSocketAddress(ip, port), 50); // timeout corto
-                        sb.append("Puerto abierto: ").append(port).append("\n");
-                    } catch (IOException ignored) {
-                        // puerto cerrado, no hacer nada
+                response = new Response(1, "Uso: listports <IPv4>");
+            } else {
+                String ip = tokens[1];
+                StringBuilder sb = new StringBuilder();
+                try {
+                    for (int port = 1; port <= 1024; port++) { // escaneo básico 1-1024
+                        try (Socket socket = new Socket()) {
+                            socket.connect(new InetSocketAddress(ip, port), 50);
+                            sb.append("Puerto abierto: ").append(port).append("\n");
+                        } catch (IOException ignored) {}
                     }
-                }
 
-                String result = sb.length() > 0 ? sb.toString() : "No se encontraron puertos abiertos";
-                System.out.println(userHost + " -> Puertos en " + ip + ":\n" + result);
-                return new Response(0, result);
-            } catch (Exception ex) {
-                return new Response(1, "Error listando puertos: " + ex.getMessage());
+                    String result = sb.length() > 0 ? sb.toString() : "No se encontraron puertos abiertos";
+                    System.out.println(userHost + " -> Puertos en " + ip + ":\n" + result);
+                    response = new Response(0, result);
+                } catch (Exception ex) {
+                    response = new Response(1, "Error listando puertos: " + ex.getMessage());
+                }
             }
+            long end = System.currentTimeMillis();
+            Server.logRequest(end - start);
+            return response;
         }
 
         // --- 2d: ejecutar comando con prefijo "!" ---
@@ -86,15 +97,23 @@ public class PrinterI implements Demo.Printer {
                 reader.close();
 
                 System.out.println(userHost + " -> Ejecutando comando: " + command + "\n" + sb);
-                return new Response(0, sb.toString());
+                response = new Response(0, sb.toString());
             } catch (Exception ex) {
-                return new Response(1, "Error ejecutando comando: " + ex.getMessage());
+                response = new Response(1, "Error ejecutando comando: " + ex.getMessage());
             }
+            long end = System.currentTimeMillis();
+            Server.logRequest(end - start);
+            return response;
         }
 
         // Caso por defecto: mensaje normal
         System.out.println(userHost + " -> Mensaje: " + message);
-        return new Response(0, "Server response: " + message);
+        response = new Response(0, "Server response: " + message);
+
+        long end = System.currentTimeMillis();
+        Server.logRequest(end - start);
+
+        return response;
     }
 
     // Serie Fibonacci hasta n términos
